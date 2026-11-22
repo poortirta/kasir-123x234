@@ -152,6 +152,22 @@ tbody tr:hover td{background:rgba(255,255,255,.03)}
 .vr .pl{display:none}
 #vRows.pool .vr .pl{display:block}
 #vRows.pool .vr .sp{display:none}
+#vRows{overflow-anchor:none}
+.vhd{grid-column:1/-1;display:flex;align-items:center;gap:8px;min-width:0}
+.vgrip{flex:none;width:40px;height:36px;display:grid;place-items:center;padding:0;border:1px solid var(--bd2);background:var(--s3);color:var(--mut);border-radius:9px;cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none}
+.vgrip:hover,.vgrip:focus-visible{border-color:var(--g);color:var(--g2);outline:0}
+.vhn{flex:1;min-width:0;font-weight:600;font-size:13.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.vmv{flex:none;width:36px;height:36px;padding:0;border:1px solid var(--bd2);background:var(--s3);color:var(--tx);border-radius:9px;cursor:pointer;font-size:13px}
+.vmv:hover:not(:disabled){border-color:var(--g);background:var(--g-l)}
+.vmv:disabled{opacity:.3;cursor:default}
+#vRows.one .vhd{display:none}
+#vRows.vsort .vr>:not(.vhd){display:none!important}
+#vRows.vsort .vr{padding:8px 12px}
+.vr.vdrag{position:relative;z-index:5;border-color:var(--g);background:var(--s3);box-shadow:0 12px 30px rgba(0,0,0,.6);pointer-events:none}
+.vr.vbefore{box-shadow:0 -4px 0 var(--g)}
+.vr.vafter{box-shadow:0 4px 0 var(--g)}
+html.vdragging,html.vdragging *{user-select:none;-webkit-user-select:none;cursor:grabbing!important}
+html.vdragging{overflow-anchor:none}
 .stkbox{padding:12px;border:1px solid var(--bd);border-radius:12px;background:rgba(255,255,255,.02)}
 #editModal{position:fixed;inset:0;background:rgba(0,0,0,.68);backdrop-filter:blur(4px);display:none;align-items:center;justify-content:center;z-index:65;padding:10px}
 #editModal.on{display:flex}
@@ -407,6 +423,7 @@ body.cust nav,body.cust main{display:none!important}
       </div>
     </div>
     <div class="mt"><label>Pilihan harga (satuan/eceran, dus, pak, renceng, dll). Tiap pilihan punya harga sendiri.</label>
+      <div class="sub">Ubah urutan dengan menahan ikon titik-titik lalu geser ke atas atau bawah, atau pakai tombol &#9650; &#9660;. Pilihan paling atas jadi pilihan awal di kasir.</div>
       <div id="vRows"></div>
       <button class="btn sec sm mt" type="button" onclick="addVRow()">+ Tambah pilihan</button>
     </div>
@@ -1056,6 +1073,9 @@ function backupBar() {
 }
 
 function allCats() { return [...new Set(products.map(catOf))].sort((a, b) => a.localeCompare(b, 'id')); }
+function ordSort(list) {
+  return list.map((p, i) => [p, i]).sort((a, b) => (a[0].ord ?? 1e9) - (b[0].ord ?? 1e9) || a[1] - b[1]).map(x => x[0]);
+}
 function buildGroups(list) {
   const m = new Map();
   list.forEach(p => {
@@ -1064,6 +1084,7 @@ function buildGroups(list) {
     if (!g) { g = { key: k, name, cat: catOf(p), items: [] }; m.set(k, g); }
     g.items.push(p);
   });
+  m.forEach(g => { if (g.items.length > 1 && g.items.some(p => p.ord != null)) g.items = ordSort(g.items); });
   return [...m.values()];
 }
 const selOf = g => g.items.find(p => p.id === sel[g.key]) || g.items[0];
@@ -1458,6 +1479,7 @@ function setBU(v) {
 }
 function vRowHTML(r) {
   return `<div class="vr" data-id="${esc(r.id || '')}">
+    <div class="vhd"><button type="button" class="vgrip" title="Tahan lalu geser ke atas atau bawah untuk mengubah urutan" aria-label="Geser untuk mengubah urutan"><svg width="14" height="18" viewBox="0 0 14 18" fill="currentColor" aria-hidden="true"><circle cx="4" cy="3" r="1.6"/><circle cx="10" cy="3" r="1.6"/><circle cx="4" cy="9" r="1.6"/><circle cx="10" cy="9" r="1.6"/><circle cx="4" cy="15" r="1.6"/><circle cx="10" cy="15" r="1.6"/></svg></button><span class="vhn"></span><button type="button" class="vmv" data-d="-1" title="Naikkan" aria-label="Naikkan pilihan">&#9650;</button><button type="button" class="vmv" data-d="1" title="Turunkan" aria-label="Turunkan pilihan">&#9660;</button></div>
     <div><label>Pilihan</label><input class="vv" list="varList" value="${esc(r.variant)}" placeholder="Satuan, Dus, Pak..." autocomplete="off"></div>
     <div><label>Harga jual (Rp)</label><input class="vp" type="number" inputmode="numeric" min="0" value="${r.price === '' ? '' : r.price}"></div>
     <div><label>Harga modal (Rp)</label><input class="vm" type="number" inputmode="numeric" min="0" value="${r.cost ? r.cost : ''}" placeholder="0"></div>
@@ -1468,7 +1490,7 @@ function vRowHTML(r) {
     <div class="pl"><label>Isi (satuan dasar)</label><input class="vcv" type="number" inputmode="decimal" step="any" min="0" value="${r.conv || 1}"></div>
     <button class="btn sec sm vdel" type="button">Hapus pilihan</button></div>`;
 }
-function addVRow(r) { $('#vRows').insertAdjacentHTML('beforeend', vRowHTML(r || { id: '', variant: '', price: '', unit: '', code: '', track: false, stock: 0 })); updatePoolUI(); }
+function addVRow(r) { $('#vRows').insertAdjacentHTML('beforeend', vRowHTML(r || { id: '', variant: '', price: '', unit: '', code: '', track: false, stock: 0 })); updatePoolUI(); renumberV(); }
 function formRows() {
   return [...document.querySelectorAll('#vRows .vr')].map(e => ({ el: e, variant: e.querySelector('.vv').value.trim(), unit: e.querySelector('.vu').value.trim(), conv: num(e.querySelector('.vcv').value), track: e.querySelector('.vt').value === '1', stock: num(e.querySelector('.vsk').value) }));
 }
@@ -1515,12 +1537,87 @@ $('#pMode').addEventListener('change', () => {
 $('#vRows').addEventListener('click', e => {
   const b = e.target.closest('.vdel'); if (!b) return;
   if ($('#vRows').children.length <= 1) { toast('Minimal satu pilihan harga'); return; }
-  b.closest('.vr').remove(); updatePoolUI();
+  b.closest('.vr').remove(); updatePoolUI(); renumberV();
 });
 $('#vRows').addEventListener('change', e => {
   const s = e.target.closest('.vt'); if (!s) return;
   s.closest('.vr').querySelector('.vsk').disabled = s.value !== '1';
 });
+function renumberV() {
+  const box = $('#vRows'), rows = [...box.querySelectorAll(':scope > .vr')], n = rows.length;
+  box.classList.toggle('one', n < 2);
+  rows.forEach((e, i) => {
+    e.querySelector('.vhn').textContent = (i + 1) + '. ' + (e.querySelector('.vv').value.trim() || 'Pilihan baru');
+    const mv = e.querySelectorAll('.vmv'); mv[0].disabled = i === 0; mv[1].disabled = i === n - 1;
+  });
+}
+function moveRow(row, dir) {
+  const sib = dir < 0 ? row.previousElementSibling : row.nextElementSibling; if (!sib) return false;
+  if (dir < 0) sib.before(row); else sib.after(row);
+  renumberV(); updatePoolUI(); return true;
+}
+$('#vRows').addEventListener('input', e => { if (e.target.closest('.vv')) renumberV(); });
+$('#vRows').addEventListener('click', e => {
+  const b = e.target.closest('.vmv'); if (!b) return;
+  const row = b.closest('.vr'), d = b.dataset.d;
+  moveRow(row, +d);
+  const nb = row.querySelector('.vmv[data-d="' + d + '"]'); if (nb && !nb.disabled) nb.focus({ preventScroll: true });
+  row.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+});
+$('#vRows').addEventListener('keydown', e => {
+  const g = e.target.closest('.vgrip'); if (!g || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) return;
+  e.preventDefault(); moveRow(g.closest('.vr'), e.key === 'ArrowUp' ? -1 : 1); g.focus({ preventScroll: true });
+});
+(function () {
+  const box = $('#vRows'), root = document.documentElement;
+  let drag = null, raf = 0, y0 = 0, s0 = 0, lastY = 0, target = null, atEnd = false;
+  const shiftKeep = fn => { const t0 = drag.getBoundingClientRect().top; fn(); const t1 = drag.getBoundingClientRect().top; if (t1 !== t0) window.scrollBy(0, t1 - t0); };
+  function clearMarks() { box.querySelectorAll('.vbefore,.vafter').forEach(x => x.classList.remove('vbefore', 'vafter')); }
+  function update() {
+    if (!drag) return;
+    drag.style.transform = 'translateY(' + (lastY - y0 + (window.scrollY - s0)) + 'px)';
+    const others = [...box.querySelectorAll(':scope > .vr')].filter(r => r !== drag);
+    target = others.find(r => { const b = r.getBoundingClientRect(); return lastY < b.top + b.height / 2; }) || null;
+    atEnd = !target;
+    clearMarks();
+    const same = target ? drag.nextElementSibling === target : box.lastElementChild === drag;
+    if (same) return;
+    if (target) target.classList.add('vbefore'); else others[others.length - 1].classList.add('vafter');
+  }
+  function tick() {
+    if (!drag) return;
+    const m = 80, h = window.innerHeight; let dy = 0;
+    if (lastY < m) dy = -Math.ceil((m - lastY) / 4); else if (lastY > h - m) dy = Math.ceil((lastY - (h - m)) / 4);
+    if (dy) { window.scrollBy(0, dy); update(); }
+    raf = requestAnimationFrame(tick);
+  }
+  function move(e) { if (drag) { lastY = e.clientY; update(); } }
+  function end(commit) {
+    if (!drag) return;
+    cancelAnimationFrame(raf);
+    window.removeEventListener('pointermove', move);
+    window.removeEventListener('pointerup', onUp); window.removeEventListener('pointercancel', onCancel);
+    clearMarks(); drag.style.transform = '';
+    if (commit) { if (target) box.insertBefore(drag, target); else if (atEnd) box.appendChild(drag); }
+    const row = drag;
+    shiftKeep(() => { box.classList.remove('vsort'); row.classList.remove('vdrag'); });
+    root.classList.remove('vdragging');
+    drag = null; target = null;
+    renumberV(); updatePoolUI();
+  }
+  const onUp = () => end(true), onCancel = () => end(false);
+  box.addEventListener('pointerdown', e => {
+    const g = e.target.closest('.vgrip'); if (!g || drag || (e.pointerType === 'mouse' && e.button !== 0)) return;
+    e.preventDefault();
+    drag = g.closest('.vr'); lastY = y0 = e.clientY;
+    root.classList.add('vdragging');
+    shiftKeep(() => { box.classList.add('vsort'); drag.classList.add('vdrag'); });
+    s0 = window.scrollY;
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', onUp); window.addEventListener('pointercancel', onCancel);
+    raf = requestAnimationFrame(tick); update();
+  });
+})();
 function resetForm() {
   editKey = null; $('#pfTitle').textContent = 'Tambah Menu Baru'; $('#pSave').textContent = 'Simpan Menu';
   $('#pName').value = ''; $('#pCat').value = ''; $('#vRows').innerHTML = '';
@@ -1528,7 +1625,7 @@ function resetForm() {
   addVRow(); updatePoolUI();
 }
 function editGroup(key) {
-  const items = products.filter(p => pgKey(p) === key); if (!items.length) return;
+  const items = ordSort(products.filter(p => pgKey(p) === key)); if (!items.length) return;
   editKey = key;
   $('#pfTitle').textContent = 'Edit Menu: ' + (items[0].group || items[0].name); $('#pSave').textContent = 'Simpan Perubahan';
   $('#pName').value = items[0].group || items[0].name; $('#pCat').value = items[0].cat || '';
@@ -1578,8 +1675,8 @@ function saveProduct() {
   const keep = new Set(rows.filter(r => r.id).map(r => r.id));
   const removed = editKey ? products.filter(p => pgKey(p) === editKey && !keep.has(p.id)) : [];
   if (removed.length && !confirm('Pilihan berikut akan dihapus: ' + removed.map(p => p.variant || p.unit).join(', ') + '. Lanjutkan?')) return;
-  rows.forEach(r => {
-    const data = { code: r.code || autoCode(), name: r.variant ? base + ' (' + r.variant + ')' : base, group: base, variant: r.variant, cat, price: num(r.priceRaw), cost: r.cost, unit: r.unit, track: r.track, stock: r.track ? r3(r.stock) : 0 };
+  rows.forEach((r, ri) => {
+    const data = { ord: ri, code: r.code || autoCode(), name: r.variant ? base + ' (' + r.variant + ')' : base, group: base, variant: r.variant, cat, price: num(r.priceRaw), cost: r.cost, unit: r.unit, track: r.track, stock: r.track ? r3(r.stock) : 0 };
     let p = r.id ? prod(r.id) : null;
     if (p) Object.assign(p, data); else { p = Object.assign({ id: r.nid || uid() }, data); products.push(p); }
     if (poolMode) {
