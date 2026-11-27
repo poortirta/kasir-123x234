@@ -76,7 +76,7 @@ label.btn{display:inline-flex;align-items:center;font-size:14.5px;margin:0}
 .chip:hover{color:var(--tx);border-color:#4a4a55}
 .chip.on{background:var(--g-l);color:var(--g2);border-color:var(--g-m);font-weight:600}
 
-.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(176px,1fr));gap:10px;margin-top:10px;max-height:calc(100vh - 310px);min-height:200px;overflow:auto;padding:3px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(176px,1fr));gap:10px;align-items:start;margin-top:10px;max-height:calc(100vh - 310px);min-height:200px;overflow:auto;padding:3px}
 .pc{--c:#94a3b8;position:relative;border:1px solid var(--bd);border-radius:14px;padding:11px 11px 11px 15px;cursor:pointer;background:linear-gradient(180deg,#1b1b21,#131317);display:flex;flex-direction:column;gap:6px;overflow:hidden;transition:.15s;text-align:left}
 .pc::before{content:"";position:absolute;left:0;top:0;bottom:0;width:4px;background:var(--c);opacity:.85}
 .pc:hover{border-color:var(--c);box-shadow:0 10px 24px rgba(0,0,0,.5),0 0 0 1px var(--c);transform:translateY(-2px)}
@@ -86,6 +86,21 @@ label.btn{display:inline-flex;align-items:center;font-size:14.5px;margin:0}
 .pc .nm{font-size:13.5px;font-weight:600;line-height:1.3;min-height:35px;overflow-wrap:anywhere}
 .vs{padding:8px 28px 8px 10px;font-size:12.5px;border-radius:10px;appearance:none;-webkit-appearance:none;cursor:pointer;background:#0c0c0f url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%2334d399' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") no-repeat right 9px center;text-overflow:ellipsis}
 .vone{font-size:12px;color:var(--mut);padding:8px 2px}
+.pc.multi{cursor:default}
+.pc.multi:hover{transform:none}
+.cgrid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;padding-top:4px}
+.vopt{position:relative;display:flex;flex-direction:column;gap:1px;min-width:0;min-height:0;padding:6px 8px;border:1px solid var(--bd2);border-radius:10px;background:#0c0c0f;color:inherit;font-size:12.5px;line-height:1.25;text-align:left;cursor:pointer;transition:.15s}
+.vopt:hover{border-color:var(--c)}
+.vopt .vo-n{overflow-wrap:break-word}
+.vopt .vo-p{color:var(--g2);font-weight:800;font-size:12.5px}
+.vopt small{font-size:10.5px;color:var(--mut)}
+.vopt.low small{color:var(--red);font-weight:600}
+.vopt.out{opacity:.45}
+.vopt.on{border-color:var(--g2);background:rgba(16,185,129,.12)}
+.vopt .bd{position:absolute;top:-6px;right:-5px;min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:var(--g2);color:#03140c;font-size:11px;font-weight:800;display:none;align-items:center;justify-content:center;line-height:1}
+.vopt.on .bd{display:flex}
+.vopt.hit{animation:hit .28s}
+.pc .st.lw{color:var(--red);font-weight:600}
 .pbar{display:flex;align-items:center;justify-content:space-between;gap:6px}
 .pc .pr{color:var(--g2);font-weight:800;font-size:15.5px}
 .pc .st{font-size:11.5px;color:var(--mut)}
@@ -275,6 +290,9 @@ pre{background:#0c0c0f;border:1px solid var(--bd);border-radius:10px;padding:12p
   #toast{bottom:calc(140px + env(safe-area-inset-bottom))}
   input,select{font-size:16px}
   .vs{font-size:13px}
+  .cgrid{gap:7px}
+  .vopt{padding:6px 6px;font-size:12px}
+  .vopt .vo-p{font-size:12px}
   .big{font-size:26px}
   .form{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
   .form>[style*="span 2"]{grid-column:1/-1!important}
@@ -1100,13 +1118,26 @@ $('#chips').addEventListener('click', e => {
   catFilter = b.dataset.c; renderGrid();
 });
 
+function stateCls(p) {
+  const h = holderOf(p);
+  return !tracked(p) ? '' : (h.stock < convOf(p) || h.stock <= 0 ? 'out' : (isLow(h) ? 'low' : ''));
+}
 function cardHTML(g, i) {
-  const narrow = window.innerWidth <= 700;
+  if (g.items.length > 1) {
+    const n = g.items.length, shared = new Set(g.items.map(p => holderOf(p).id)).size === 1;
+    const chips = g.items.map((p, k) => {
+      const own = !shared && tracked(p) ? `<small>Stok: ${esc(availText(p))}</small>` : '';
+      const span = n % 2 === 1 && k === n - 1 ? ' style="grid-column:1/-1"' : '';
+      const nm = p.variant || p.unit;
+      return `<button type="button" class="vopt ${stateCls(p)}" data-id="${esc(p.id)}" data-n="${esc(nm)}"${span}><span class="vo-n">${esc(nm)}</span><span class="vo-p">${n0(p.price)}</span>${own}<b class="bd" aria-hidden="true"></b></button>`;
+    }).join('');
+    const h0 = holderOf(g.items[0]);
+    const sl = shared && tracked(g.items[0]) ? `<div class="st ${isLow(h0) ? 'lw' : ''}">Stok: ${esc(availText(g.items[0]))}</div>` : '';
+    return `<div class="pc multi" data-i="${i}" style="--c:${catColor(g.items[0])}"><span class="cat">${esc(g.cat)}</span><div class="nm">${esc(g.name)}</div><div class="cgrid">${chips}</div>${sl}</div>`;
+  }
   const cur = selOf(g);
-  const cls = !tracked(cur) ? '' : (holderOf(cur).stock < convOf(cur) || holderOf(cur).stock <= 0 ? 'out' : (isLow(holderOf(cur)) ? 'low' : ''));
-  const pick = g.items.length > 1
-    ? `<select class="vs" aria-label="Pilihan">${g.items.map(p => `<option value="${esc(p.id)}" ${p.id === cur.id ? 'selected' : ''}>${esc(p.variant || p.unit)}${narrow ? '' : ' · ' + n0(p.price)}</option>`).join('')}</select>`
-    : `<div class="vone">${esc(cur.variant || cur.unit)}</div>`;
+  const cls = stateCls(cur);
+  const pick = `<div class="vone">${esc(cur.variant || cur.unit)}</div>`;
   const st = tracked(cur) ? `<div class="st">Stok: ${esc(availText(cur))}</div>` : '';
   return `<div class="pc ${cls}" data-i="${i}" style="--c:${catColor(cur)}"><span class="cat">${esc(g.cat)}</span><div class="nm">${esc(g.name)}</div>${pick}<div class="pbar"><div><span class="pr">${rp(cur.price)}</span>${st}</div><span class="add">+</span></div></div>`;
 }
@@ -1121,17 +1152,28 @@ function renderGrid() {
   let html = curGroups.map(cardHTML).join('');
   if (all.length > GRID_MAX) html += `<div class="more">Menampilkan ${GRID_MAX} dari ${all.length} menu. Ketik nama atau pilih kategori untuk mempersempit.</div>`;
   $('#grid').innerHTML = html || `<div class="empty" style="grid-column:1/-1">${products.length ? 'Barang tidak ditemukan.' : 'Belum ada barang. Impor katalog di Pengaturan atau tambah di tab Produk.'}</div>`;
+  syncBadges();
 }
-$('#grid').addEventListener('change', e => {
-  const s = e.target.closest('select.vs'); if (!s) return;
-  const pc = s.closest('.pc'), g = curGroups[+pc.dataset.i]; if (!g) return;
-  sel[g.key] = s.value;
-  pc.outerHTML = cardHTML(g, +pc.dataset.i);
-});
+function syncBadges() {
+  const m = new Map(cart.map(c => [c.id, c.qty]));
+  document.querySelectorAll('#grid .vopt').forEach(el => {
+    const q = m.get(el.dataset.id) || 0, b = el.querySelector('.bd');
+    el.classList.toggle('on', q > 0);
+    if (b) b.textContent = q > 99 ? '99+' : String(q);
+    el.setAttribute('aria-label', el.dataset.n + (q ? ', ' + q + ' di keranjang' : ''));
+  });
+}
 $('#grid').addEventListener('click', e => {
-  if (e.target.closest('select')) return;
   const pc = e.target.closest('.pc'); if (!pc) return;
   const g = curGroups[+pc.dataset.i]; if (!g) return;
+  const vo = e.target.closest('.vopt');
+  if (vo) {
+    addCart(vo.dataset.id);
+    const el = $('#grid').querySelector('.pc[data-i="' + pc.dataset.i + '"] .vopt[data-id="' + CSS.escape(vo.dataset.id) + '"]');
+    if (el) { el.classList.remove('hit'); void el.offsetWidth; el.classList.add('hit'); }
+    return;
+  }
+  if (g.items.length > 1) return; // produk multi-varian: pilih lewat baris varian
   addCart(selOf(g).id);
   pc.classList.remove('hit'); void pc.offsetWidth; pc.classList.add('hit');
 });
@@ -1236,6 +1278,7 @@ function renderCartNow() {
     ? `<div><span>Rokok</span><b>${esc(unitSummary(ri, ROK_ORDER))}</b></div><div><span>Barang lain</span><b>${esc(unitSummary(oi))}</b></div>`
     : `<div><span>${ri.length ? 'Rokok' : 'Jumlah item'}</span><b>${esc(unitSummary(its, ri.length ? ROK_ORDER : null))}</b></div>`;
   renderTotals();
+  syncBadges();
 }
 function renderTotals() {
   const { subtotal, total } = calc();
